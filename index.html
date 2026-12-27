@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="th"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>เช็คชื่อนักเรียนประจำ</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--bg:#f3f6fb;--ink:#14213d;--card:#fff;--line:#d5deec;--blue:#1d4ed8}
+*{box-sizing:border-box}body{margin:0;font:18px Sarabun,sans-serif;background:var(--bg);color:var(--ink)}
+header,main{max-width:900px;margin:auto;padding:12px}
+button,select,input,textarea{font:inherit;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+button.on{background:var(--blue);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;align-items:center}
+#reader{max-width:420px;margin:auto}textarea{width:100%;height:150px}
+#msg{font-size:30px;font-weight:700;text-align:center;min-height:48px;padding:8px;border-radius:8px}
+.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;background:var(--card)}
+td,th{padding:8px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+td:first-child,th:first-child{text-align:left}tr.sel{background:#dbe7ff}
+#cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.c{border:1px dashed #888;background:#fff;color:#000;padding:8px;text-align:center;font-size:14px;break-inside:avoid}
+.c img,.c canvas{margin:auto;max-width:100%}
+@media print{header,.np{display:none!important}body{background:#fff}}
+</style></head><body>
+<header>
+<div class="row"><input type="date" id="date"><select id="ses"></select></div>
+<nav class="row"><button data-v="scan" class="on">สแกน</button><button data-v="manual">กดชื่อ</button><button data-v="dash">สรุปวันนี้</button><button data-v="setup">ตั้งค่า</button></nav>
+</header>
+<main>
+<section id="scan">
+<div class="row"><button id="cam">เปิดกล้อง</button><label>บันทึกเป็น <select id="mode"><option>มา</option><option>สาย</option></select></label></div>
+<div id="msg">ยกบัตรให้กล้อง</div><div id="reader"></div>
+</section>
+<section id="manual" hidden><input id="find" placeholder="ค้นชื่อ รหัส หรือห้องนอน"><div class="wrap"><table id="list"></table></div></section>
+<section id="dash" hidden>
+<div class="wrap"><table id="sum"></table></div>
+<h3 id="mt"></h3><div id="miss"></div>
+<div class="row"><button id="copy">คัดลอกสรุปส่ง LINE</button></div>
+</section>
+<section id="setup" hidden>
+<div class="np">
+<p>รายชื่อนักเรียน บรรทัดละคน: รหัส, ชื่อ, ห้องนอน (คัดลอก 3 คอลัมน์จาก Sheet มาวางได้)</p><textarea id="st"></textarea>
+<p>รอบเช็คชื่อ คั่นด้วยจุลภาค</p><input id="sn" style="width:100%">
+<p>ลิงก์ Apps Script และรหัสลับ (เว้นว่างได้ตอนทดลอง)</p><input id="url" placeholder="https://script.google.com/.../exec" style="width:100%"><input id="key" type="password" placeholder="รหัสลับ">
+<div class="row"><button id="save">บันทึกการตั้งค่า</button><button id="sync">ส่งข้อมูลเข้า Sheet</button><button id="mk">สร้างบัตร QR</button><button id="pr">พิมพ์บัตร</button></div>
+</div>
+<div id="cards"></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), STATUS=['มา','สาย','ป่วย','ลา','กลับบ้าน'];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let db={students:[['001','นักเรียนตัวอย่าง 1','ห้อง 1'],['002','นักเรียนตัวอย่าง 2','ห้อง 1']],sessions:['เช้า','ก่อนไปเรียน','เย็น','ก่อนนอน'],rec:{},url:'',key:''};
+try{Object.assign(db,JSON.parse(localStorage.getItem('att'))||{})}catch(e){}
+const store=()=>{try{localStorage.setItem('att',JSON.stringify(db))}catch(e){alert('บันทึกในเครื่องไม่ได้')}};
+const now=new Date(), pad=n=>String(n).padStart(2,'0');
+$('date').value=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+const k=(s,id)=>$('date').value+'|'+s+'|'+id, get=(s,id)=>db.rec[k(s,id)]?.s||'';
+function mark(id,s){const t=new Date();db.rec[k($('ses').value,id)]={s,t:pad(t.getHours())+':'+pad(t.getMinutes()),dirty:true};store()}
+function fill(){$('ses').innerHTML=db.sessions.map(s=>'<option>'+esc(s)+'</option>').join('');$('st').value=db.students.map(s=>s.join(', ')).join('\n');$('sn').value=db.sessions.join(', ');$('url').value=db.url;$('key').value=db.key}
+function list(){const q=$('find').value;$('list').innerHTML=db.students.filter(s=>s.join(' ').includes(q)).map(([id,n,r])=>{const c=get($('ses').value,id);return '<tr><td>'+esc(n)+'<br><small>'+esc(r)+'</small></td><td><select data-id="'+esc(id)+'"><option value="">ยังไม่เช็ค</option>'+STATUS.map(x=>'<option'+(x===c?' selected':'')+'>'+x+'</option>').join('')+'</select></td></tr>'}).join('')}
+const missing=s=>db.students.filter(x=>!get(s,x[0]));
+const count=(s,v)=>db.students.filter(x=>get(s,x[0])===v).length;
+function dash(){const cur=$('ses').value;
+$('sum').innerHTML='<tr><th>รอบ</th>'+STATUS.map(x=>'<th>'+x+'</th>').join('')+'<th>ยังไม่เช็ค</th></tr>'+db.sessions.map(s=>'<tr data-s="'+esc(s)+'" class="'+(s===cur?'sel':'')+'"><td>'+esc(s)+'</td>'+STATUS.map(v=>'<td>'+count(s,v)+'</td>').join('')+'<td><b>'+missing(s).length+'</b></td></tr>').join('');
+const rooms={};missing(cur).forEach(x=>(rooms[x[2]]??=[]).push(x[1]));
+$('mt').textContent='ยังไม่เช็ค รอบ'+cur+' จาก '+db.students.length+' คน';
+$('miss').innerHTML=Object.entries(rooms).map(([r,n])=>'<p><b>'+esc(r)+'</b> ('+n.length+'): '+n.map(esc).join(', ')+'</p>').join('')||'<p>ครบทุกคนแล้ว</p>'}
+const view=()=>document.querySelector('nav .on').dataset.v;
+function draw(){if(view()==='manual')list();if(view()==='dash')dash()}
+let scanner,last='',at=0;
+async function stop(){if(scanner){try{await scanner.stop()}catch(e){}scanner=null;$('cam').textContent='เปิดกล้อง'}}
+$('cam').onclick=async()=>{if(scanner)return stop();scanner=new Html5Qrcode('reader');
+try{await scanner.start({facingMode:'user'},{fps:10,qrbox:250},code=>{if(code===last&&Date.now()-at<5000)return;last=code;at=Date.now();
+const s=db.students.find(x=>x[0]===code);
+if(s){const old=get($('ses').value,code);if(!old)mark(code,$('mode').value);$('msg').textContent=(old?'เช็คแล้ว ':'✓ ')+s[1];$('msg').style.background=old?'#fde68a':'#bbf7d0';$('msg').style.color='#000'}
+else{$('msg').textContent='ไม่พบรหัสนี้';$('msg').style.background='#fecaca';$('msg').style.color='#000'}});$('cam').textContent='ปิดกล้อง'}
+catch(e){scanner=null;$('msg').textContent='เปิดกล้องไม่ได้ ตรวจสิทธิ์กล้องใน Safari'}};
+document.querySelector('nav').onclick=e=>{const v=e.target.dataset.v;if(!v)return;stop();document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b===e.target));document.querySelectorAll('main section').forEach(s=>s.hidden=s.id!==v);draw()};
+$('date').onchange=$('ses').onchange=draw;$('find').oninput=list;
+$('list').onchange=e=>{const id=e.target.dataset.id;if(e.target.value)mark(id,e.target.value);else mark(id,'')};
+$('sum').onclick=e=>{const r=e.target.closest('tr[data-s]');if(r){$('ses').value=r.dataset.s;dash()}};
+$('copy').onclick=()=>{const s=$('ses').value;const t='สรุปเช็คชื่อ '+$('date').value+' รอบ'+s+'\n'+STATUS.map(v=>v+' '+count(s,v)).join(' / ')+'\nยังไม่เช็ค '+missing(s).length+'\n'+missing(s).map(x=>'- '+x[1]+' ('+x[2]+')').join('\n');navigator.clipboard.writeText(t).then(()=>alert('คัดลอกแล้ว'),()=>prompt('คัดลอกข้อความนี้',t))};
+$('save').onclick=()=>{const rows=$('st').value.split('\n').map(l=>l.split(/[,\t]/).map(x=>x.trim())).filter(a=>a[0]&&a[1]).map(a=>[a[0],a[1],a[2]||'-']);
+if(new Set(rows.map(r=>r[0])).size!==rows.length)return alert('มีรหัสซ้ำ');
+const ses=$('sn').value.split(',').map(x=>x.trim()).filter(Boolean);if(!rows.length||!ses.length)return alert('กรอกรายชื่อและรอบก่อน');
+db.students=rows;db.sessions=ses;db.url=$('url').value.trim();db.key=$('key').value;store();fill();alert('บันทึกแล้ว')};
+$('sync').onclick=async()=>{if(!db.url)return alert('ใส่ลิงก์ Apps Script แล้วบันทึกก่อน');
+const keys=Object.keys(db.rec).filter(x=>db.rec[x].dirty);
+const rows=keys.map(x=>{const [d,s,id]=x.split('|'),st=db.students.find(a=>a[0]===id)||[id,'',''];return [x,d,s,id,st[1],st[2],db.rec[x].s,db.rec[x].t]});
+try{const r=await(await fetch(db.url,{method:'POST',body:JSON.stringify({key:db.key,rows})})).json();if(!r.ok)throw 0;keys.forEach(x=>db.rec[x].dirty=false);store();alert('ส่งแล้ว '+rows.length+' รายการ')}catch(e){alert('ส่งไม่สำเร็จ ข้อมูลยังอยู่ใน iPad')}};
+$('mk').onclick=()=>{$('cards').innerHTML='';db.students.forEach(([id,n,r])=>{const d=document.createElement('div');d.className='c';$('cards').append(d);new QRCode(d,{text:id,width:130,height:130});d.insertAdjacentHTML('beforeend','<div>'+esc(n)+'<br>'+esc(r)+'</div>')})};
+$('pr').onclick=()=>print();
+fill();
+</script></body></html>
