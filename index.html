@@ -43,15 +43,15 @@ td:first-child,th:first-child{text-align:left}tr.sel{background:#fff1cc}
 <div class="row"><button id="cam">เปิดกล้อง</button><button id="flip">กลับกล้อง (ตอนนี้: กล้องหน้า)</button><label>บันทึกเป็น <select id="mode"><option>มา</option><option>สาย</option></select></label></div>
 <div id="msg">ยกบัตรให้กล้อง</div><div id="reader"></div>
 </section>
-<section id="manual" hidden><input id="find" placeholder="ค้นชื่อ รหัส หรือห้องนอน"><div class="wrap"><table id="list"></table></div></section>
+<section id="manual" hidden><input id="find" placeholder="ค้นชื่อ รหัส หรือบ้าน"><div class="wrap"><table id="list"></table></div></section>
 <section id="dash" hidden>
 <div id="stats"></div><div class="wrap"><table id="sum"></table></div>
-<h3 id="mt"></h3><div id="miss"></div>
+<div class="wrap"><table id="house"></table></div><h3 id="mt"></h3><div id="miss"></div>
 <div class="row"><button id="copy">คัดลอกสรุปส่ง LINE</button></div>
 </section>
 <section id="setup" hidden>
 <div class="np">
-<p>รายชื่อนักเรียน บรรทัดละคน: รหัส, ชื่อ, ห้องนอน (คัดลอก 3 คอลัมน์จาก Sheet มาวางได้)</p><textarea id="st"></textarea>
+<p>รายชื่อนักเรียน บรรทัดละคน: รหัส, ชื่อ, บ้าน (คัดลอก 3 คอลัมน์จาก Sheet มาวางได้)</p><textarea id="st"></textarea>
 <p>ลิงก์ Apps Script และรหัสลับ (เว้นว่างได้ตอนทดลอง)</p><input id="url" placeholder="https://script.google.com/.../exec" style="width:100%"><input id="key" type="password" placeholder="รหัสลับ">
 <div class="row"><button id="save">บันทึกการตั้งค่า</button><button id="sync">ส่งข้อมูลเข้า Sheet</button><button id="mk">สร้างบัตร QR</button><button id="pr">พิมพ์บัตร</button></div>
 </div>
@@ -77,8 +77,10 @@ const count=(s,v)=>db.students.filter(x=>get(s,x[0])===v).length;
 function dash(){const cur=$('ses').value;
 $('sum').innerHTML='<tr><th>รอบ</th>'+STATUS.map(x=>'<th>'+x+'</th>').join('')+'<th>ยังไม่เช็ค</th></tr>'+sessionsOf($('date').value).map(s=>'<tr data-s="'+esc(s)+'" class="'+(s===cur?'sel':'')+'"><td>'+esc(s)+'</td>'+STATUS.map(v=>'<td>'+count(s,v)+'</td>').join('')+'<td><b>'+missing(s).length+'</b></td></tr>').join('');
 $('stats').innerHTML=[...STATUS.map(v=>[v,count(cur,v)]),['ยังไม่เช็ค',missing(cur).length]].map(([a,b])=>'<div><b>'+b+'</b>'+a+'</div>').join('');
+const houses=[...new Set(db.students.map(x=>x[2]))].sort();
+$('house').innerHTML='<tr><th>รอบนี้</th>'+STATUS.map(v=>'<th>'+v+'</th>').join('')+'<th>ยังไม่เช็ค</th></tr>'+houses.map(r=>{const g=db.students.filter(x=>x[2]===r);return '<tr><td>'+esc(r)+' ('+g.length+')</td>'+[...STATUS,''].map(v=>'<td>'+g.filter(x=>get(cur,x[0])===v).length+'</td>').join('')+'</tr>'}).join('');
 const rooms={};missing(cur).forEach(x=>(rooms[x[2]]??=[]).push(x[1]));
-if(!cur){$('stats').innerHTML=$('miss').innerHTML='';$('mt').textContent='วันนี้ยังไม่มีรอบเช็คชื่อ';return}
+if(!cur){$('house').innerHTML=$('stats').innerHTML=$('miss').innerHTML='';$('mt').textContent='วันนี้ยังไม่มีรอบเช็คชื่อ';return}
 $('mt').textContent='ยังไม่เช็ค รอบ'+cur+' จาก '+db.students.length+' คน';
 $('miss').innerHTML=Object.entries(rooms).map(([r,n])=>'<p><b>'+esc(r)+'</b> ('+n.length+'): '+n.map(esc).join(', ')+'</p>').join('')||'<p>ครบทุกคนแล้ว</p>'}
 const view=()=>document.querySelector('nav .on').dataset.v;
@@ -88,10 +90,10 @@ try{facing=localStorage.getItem('facing')||'user'}catch(e){}
 const label=()=>$('flip').textContent='กลับกล้อง (ตอนนี้: '+(facing==='user'?'กล้องหน้า':'กล้องหลัง')+')';
 async function stop(){if(scanner){try{await scanner.stop()}catch(e){}scanner=null;$('cam').textContent='เปิดกล้อง'}}
 $('cam').onclick=async()=>{if(scanner)return stop();scanner=new Html5Qrcode('reader');
-try{await scanner.start({facingMode:facing},{fps:10,qrbox:250},code=>{if(!$('ses').value){$('msg').textContent='กรอกเวลาแล้วกดเพิ่มรอบก่อน';return}if(code===last&&Date.now()-at<5000)return;last=code;at=Date.now();
-const s=db.students.find(x=>x[0]===code);
-if(s){const old=get($('ses').value,code);if(!old)mark(code,$('mode').value);$('msg').textContent=(old?'เช็คแล้ว ':'✓ ')+s[1];$('msg').style.background=old?'#fde68a':'#bbf7d0';$('msg').style.color='#000'}
-else{$('msg').textContent='ไม่พบรหัสนี้';$('msg').style.background='#fecaca';$('msg').style.color='#000'}});$('cam').textContent='ปิดกล้อง'}
+try{await scanner.start({facingMode:facing},{fps:10,qrbox:250},code=>{if(!$('ses').value){$('msg').textContent='กรอกเวลาแล้วกดเพิ่มรอบก่อน';return}code=code.trim();if(code===last&&Date.now()-at<5000)return;last=code;at=Date.now();
+code=code.trim();const s=db.students.find(x=>x[0]===code);
+if(s){const old=get($('ses').value,code);if(!old)mark(code,$('mode').value);$('msg').textContent=(old?'เช็คแล้ว ':'✓ ')+s[1]+' · '+s[2];$('msg').style.background=old?'#fde68a':'#bbf7d0';$('msg').style.color='#000'}
+else{$('msg').textContent='ไม่พบรหัส '+code+' ในรายชื่อนักเรียนประจำ';$('msg').style.background='#fecaca';$('msg').style.color='#000'}});$('cam').textContent='ปิดกล้อง'}
 catch(e){scanner=null;$('msg').textContent='เปิดกล้องไม่ได้ ตรวจสิทธิ์กล้องใน Safari'}};
 $('flip').onclick=async()=>{$('flip').disabled=true;const on=!!scanner;await stop();facing=facing==='user'?'environment':'user';try{localStorage.setItem('facing',facing)}catch(e){}label();if(on)await $('cam').onclick();$('flip').disabled=false};
 label();
